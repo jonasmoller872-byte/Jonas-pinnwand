@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meine Digitale Pinnwand - Interaktives Portfolio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* 3D Hintergrund Canvas */
+        #bg-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: -1;
+            opacity: 0.3;
+        }
+
+        /* Glassmorphism Karten */
+        .glass-card {
+            background: rgba(255, 255, 255, 0.25);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 24px;
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.37);
+            transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            transform-style: preserve-3d;
+        }
+
+        .glass-card:hover {
+            transform: translateY(-10px) rotateX(5deg) rotateY(5deg) scale(1.02);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+
+        /* Pinnwand Raster */
+        .pinboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+            gap: 2rem;
+            padding: 2rem;
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+
+        /* Editierbare Bereiche */
+        [contenteditable="true"] {
+            outline: none;
+            border: 2px dashed transparent;
+            border-radius: 12px;
+            padding: 0.5rem;
+            transition: all 0.3s ease;
+        }
+
+        [contenteditable="true"]:hover {
+            border-color: rgba(255, 255, 255, 0.5);
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        [contenteditable="true"]:focus {
+            border-color: #fff;
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        /* Bild-Upload Zones */
+        .upload-zone {
+            border: 3px dashed rgba(255, 255, 255, 0.4);
+            border-radius: 16px;
+            min-height: 200px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .upload-zone:hover {
+            border-color: #fff;
+            background: rgba(255, 255, 255, 0.15);
+            transform: scale(1.02);
+        }
+
+        .upload-zone.dragover {
+            background: rgba(255, 255, 255, 0.3);
+            border-color: #10b981;
+            transform: scale(1.05);
+        }
+
+        .upload-zone img {
+            max-width: 100%;
+            max-height: 300px;
+            object-fit: cover;
+            border-radius: 12px;
+        }
+
+        /* 3D Tilt Effekt */
+        .tilt-card {
+            transform-style: preserve-3d;
+            transform: perspective(1000px);
+        }
+
+        .tilt-content {
+            transform: translateZ(50px);
+        }
+
+        /* Floating Animation */
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-20px) rotate(2deg); }
+        }
+
+        .floating {
+            animation: float 6s ease-in-out infinite;
+        }
+
+        /* Video Hintergrund */
+        .video-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0.15;
+            border-radius: 24px;
+            pointer-events: none;
+        }
+
+        /* Neumorphism Buttons */
+        .neo-btn {
+            background: linear-gradient(145deg, #ffffff, #e6e6e6);
+            box-shadow: 5px 5px 10px #bebebe, -5px -5px 10px #ffffff;
+            border: none;
+            border-radius: 16px;
+            padding: 1rem 2rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            color: #764ba2;
+        }
+
+        .neo-btn:hover {
+            box-shadow: inset 5px 5px 10px #bebebe, inset -5px -5px 10px #ffffff;
+            transform: translateY(2px);
+        }
+
+        /* Timeline für Lebenslauf */
+        .timeline {
+            position: relative;
+            padding-left: 2rem;
+        }
+
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 4px;
+            background: linear-gradient(to bottom, #667eea, #764ba2);
+            border-radius: 2px;
+        }
+
+        .timeline-item {
+            position: relative;
+            margin-bottom: 2rem;
+            padding-left: 1.5rem;
+        }
+
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -2.35rem;
+            top: 0.5rem;
+            width: 16px;
+            height: 16px;
+            background: #fff;
+            border: 4px solid #667eea;
+            border-radius: 50%;
+        }
+
+        /* Parallax Scroll */
+        .parallax-layer {
+            will-change: transform;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 12px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.5);
+            border-radius: 6px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.8);
+        }
+
+        /* Modal für Vollbild */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.9);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .modal.active {
+            display: flex;
+        }
+
+        .modal-content {
+            max-width: 90%;
+            max-height: 90%;
+            border-radius: 16px;
+            box-shadow: 0 25px 50px rgba(0, 0, 0, 0.5);
+        }
+
+        /* Progress Ring für Skills */
+        .skill-ring {
+            transform: rotate(-90deg);
+        }
+
+        .skill-ring circle {
+            transition: stroke-dashoffset 1s ease;
+        }
+
+        /* Typewriter Effekt */
+        .typewriter {
+            overflow: hidden;
+            border-right: 3px solid #fff;
+            white-space: nowrap;
+            animation: typing 3.5s steps(40, end), blink-caret 0.75s step-end infinite;
+        }
+
+        @keyframes typing {
+            from { width: 0 }
+            to { width: 100% }
+        }
+
+        @keyframes blink-caret {
+            from, to { border-color: transparent }
+            50% { border-color: #fff; }
+        }
+
+        /* Glasmorphism Header */
+        header {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        /* Dokumenten-Upload Bereich */
+        .doc-upload {
+            background: rgba(255, 255, 255, 0.15);
+            border: 2px dashed rgba(255, 255, 255, 0.3);
+            border-radius: 12px;
+            padding: 2rem;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .doc-upload:hover {
+            background: rgba(255, 255, 255, 0.25);
+            border-color: #fff;
+        }
+
+        .file-list {
+            margin-top: 1rem;
+        }
+
+        .file-item {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 0.75rem;
+            border-radius: 8px;
+            margin-bottom: 0.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        /* Responsive */
+        @media (max-width: 768px) {
+            .pinboard {
+                grid-template-columns: 1fr;
+                padding: 1rem;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 3D Hintergrund -->
+    <canvas id="bg-canvas"></canvas>
+
+    <!-- Header -->
+    <header class="py-6 px-8 mb-8">
+        <div class="max-w-7xl mx-auto flex justify-between items-center">
+            <div class="flex items-center gap-4">
+                <div class="w-12 h-12 bg-white rounded-full flex items-center justify-center text-2xl">📌</div>
+                <h1 class="text-3xl font-bold text-white tracking-tight" style="font-family: 'Playfair Display', serif;">
+                    Meine Digitale Pinnwand
+                </h1>
+            </div>
+            <div class="flex gap-4">
+                <button class="neo-btn" onclick="saveData()">
+                    <i class="fas fa-save mr-2"></i>Speichern
+                </button>
+                <button class="neo-btn" onclick="exportPDF()">
+                    <i class="fas fa-file-pdf mr-2"></i>Export
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hauptcontainer -->
+    <main class="pinboard">
+
+        <!-- Profil Karte -->
+        <div class="glass-card tilt-card p-8 floating" style="animation-delay: 0s;">
+            <div class="tilt-content">
+                <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                    <i class="fas fa-user-circle"></i> Persönliches Profil
+                </h2>
+                
+                <div class="upload-zone mb-6" id="profile-pic-zone" onclick="document.getElementById('profile-input').click()">
+                    <input type="file" id="profile-input" accept="image/*" style="display:none" onchange="handleImageUpload(this, 'profile-pic-zone')">
+                    <div class="text-center text-white">
+                        <i class="fas fa-camera text-4xl mb-2"></i>
+                        <p>Profilbild hochladen</p>
+                        <p class="text-sm opacity-70">Klicken oder Bild hereinziehen</p>
+                    </div>
+                </div>
+
+                <div class="space-y-4 text-white">
+                    <div>
+                        <label class="text-sm opacity-70 block mb-1">Name</label>
+                        <h3 contenteditable="true" class="text-xl font-semibold">Max Mustermann</h3>
+                    </div>
+                    <div>
+                        <label class="text-sm opacity-70 block mb-1">Beruf</label>
+                        <p contenteditable="true" class="text-lg">Senior Web Developer & Designer</p>
+                    </div>
+                    <div>
+                        <label class="text-sm opacity-70 block mb-1">Über mich</label>
+                        <p contenteditable="true" class="text-sm leading-relaxed opacity-90">
+                            Kreativer Entwickler mit Passion für moderne Webtechnologien. 
+                            Spezialisiert auf 3D-Visualisierungen und interaktive User Experiences.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex gap-3">
+                    <span class="px-3 py-1 bg-white/20 rounded-full text-sm text-white">#WebDev</span>
+                    <span class="px-3 py-1 bg-white/20 rounded-full text-sm text-white">#3DDesign</span>
+                    <span contenteditable="true" class="px-3 py-1 bg-white/20 rounded-full text-sm text-white outline-none">#Kreativ</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Lebenslauf Timeline -->
+        <div class="glass-card p-8" style="grid-column: span 2;">
+            <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                <i class="fas fa-stream"></i> Lebenslauf & Werdegang
+            </h2>
+            
+            <div class="timeline text-white">
+                <div class="timeline-item">
+                    <div class="glass-card bg-white/10 p-4 mb-2">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 contenteditable="true" class="font-bold text-lg">Senior Frontend Developer</h4>
+                            <span contenteditable="true" class="text-sm opacity-70">2021 - heute</span>
+                        </div>
+                        <p contenteditable="true" class="text-sm opacity-90 mb-2">TechCorp GmbH, Berlin</p>
+                        <p contenteditable="true" class="text-sm opacity-80">
+                            Leitung des Frontend-Teams, Implementierung von 3D-Visualisierungen 
+                            und Performance-Optimierung.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="glass-card bg-white/10 p-4 mb-2">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 contenteditable="true" class="font-bold text-lg">Web Developer</h4>
+                            <span contenteditable="true" class="text-sm opacity-70">2018 - 2021</span>
+                        </div>
+                        <p contenteditable="true" class="text-sm opacity-90 mb-2">Digital Agency XYZ, München</p>
+                        <p contenteditable="true" class="text-sm opacity-80">
+                            Entwicklung responsiver Websites und E-Commerce Lösungen 
+                            für internationale Kunden.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="timeline-item">
+                    <div class="glass-card bg-white/10 p-4 mb-2">
+                        <div class="flex justify-between items-start mb-2">
+                            <h4 contenteditable="true" class="font-bold text-lg">B.Sc. Informatik</h4>
+                            <span contenteditable="true" class="text-sm opacity-70">2015 - 2018</span>
+                        </div>
+                        <p contenteditable="true" class="text-sm opacity-90 mb-2">TU München</p>
+                        <p contenteditable="true" class="text-sm opacity-80">
+                            Schwerpunkt: Mensch-Computer-Interaktion und Grafikprogrammierung.
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="addTimelineItem()" class="mt-4 neo-btn w-full">
+                <i class="fas fa-plus mr-2"></i> Eintrag hinzufügen
+            </button>
+        </div>
+
+        <!-- Skills mit animierten Ringen -->
+        <div class="glass-card p-8">
+            <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                <i class="fas fa-chart-pie"></i> Skills & Expertise
+            </h2>
+            
+            <div class="grid grid-cols-2 gap-4">
+                <div class="text-center">
+                    <svg class="skill-ring w-24 h-24 mx-auto mb-2" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="8"/>
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" 
+                                stroke-dasharray="283" stroke-dashoffset="28" stroke-linecap="round"/>
+                    </svg>
+                    <p contenteditable="true" class="text-white font-semibold">JavaScript</p>
+                    <p contenteditable="true" class="text-white/70 text-sm">90%</p>
+                </div>
+
+                <div class="text-center">
+                    <svg class="skill-ring w-24 h-24 mx-auto mb-2" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="8"/>
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" 
+                                stroke-dasharray="283" stroke-dashoffset="57" stroke-linecap="round"/>
+                    </svg>
+                    <p contenteditable="true" class="text-white font-semibold">Three.js</p>
+                    <p contenteditable="true" class="text-white/70 text-sm">80%</p>
+                </div>
+
+                <div class="text-center">
+                    <svg class="skill-ring w-24 h-24 mx-auto mb-2" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="8"/>
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" 
+                                stroke-dasharray="283" stroke-dashoffset="85" stroke-linecap="round"/>
+                    </svg>
+                    <p contenteditable="true" class="text-white font-semibold">React</p>
+                    <p contenteditable="true" class="text-white/70 text-sm">70%</p>
+                </div>
+
+                <div class="text-center">
+                    <svg class="skill-ring w-24 h-24 mx-auto mb-2" viewBox="0 0 100 100">
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(255,255,255,0.2)" stroke-width="8"/>
+                        <circle cx="50" cy="50" r="45" fill="none" stroke="#fff" stroke-width="8" 
+                                stroke-dasharray="283" stroke-dashoffset="14" stroke-linecap="round"/>
+                    </svg>
+                    <p contenteditable="true" class="text-white font-semibold">UI/UX</p>
+                    <p contenteditable="true" class="text-white/70 text-sm">95%</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Projekte Galerie -->
+        <div class="glass-card p-8" style="grid-column: span 2;">
+            <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                <i class="fas fa-images"></i> Projekte & Portfolio
+            </h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div class="relative group">
+                    <div class="upload-zone h-48" onclick="document.getElementById('project1').click()" 
+                         ondrop="dropHandler(event, this)" ondragover="dragOverHandler(event)" ondragleave="dragLeaveHandler(event)">
+                        <input type="file" id="project1" accept="image/*" style="display:none" onchange="handleImageUpload(this, this.parentElement)">
+                        <div class="text-center text-white group-hover:scale-110 transition-transform">
+                            <i class="fas fa-plus-circle text-3xl mb-2"></i>
+                            <p class="text-sm">Projekt 1</p>
+                        </div>
+                    </div>
+                    <p contenteditable="true" class="mt-2 text-white text-center text-sm font-semibold">3D Webseite</p>
+                </div>
+
+                <div class="relative group">
+                    <div class="upload-zone h-48" onclick="document.getElementById('project2').click()"
+                         ondrop="dropHandler(event, this)" ondragover="dragOverHandler(event)" ondragleave="dragLeaveHandler(event)">
+                        <input type="file" id="project2" accept="image/*" style="display:none" onchange="handleImageUpload(this, this.parentElement)">
+                        <div class="text-center text-white group-hover:scale-110 transition-transform">
+                            <i class="fas fa-plus-circle text-3xl mb-2"></i>
+                            <p class="text-sm">Projekt 2</p>
+                        </div>
+                    </div>
+                    <p contenteditable="true" class="mt-2 text-white text-center text-sm font-semibold">E-Commerce App</p>
+                </div>
+
+                <div class="relative group">
+                    <div class="upload-zone h-48" onclick="document.getElementById('project3').click()"
+                         ondrop="dropHandler(event, this)" ondragover="dragOverHandler(event)" ondragleave="dragLeaveHandler(event)">
+                        <input type="file" id="project3" accept="image/*" style="display:none" onchange="handleImageUpload(this, this.parentElement)">
+                        <div class="text-center text-white group-hover:scale-110 transition-transform">
+                            <i class="fas fa-plus-circle text-3xl mb-2"></i>
+                            <p class="text-sm">Projekt 3</p>
+                        </div>
+                    </div>
+                    <p contenteditable="true" class="mt-2 text-white text-center text-sm font-semibold">Mobile Game</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Dokumenten-Upload (Lebenslauf, Zeugnisse) -->
+        <div class="glass-card p-8" style="grid-column: span 2;">
+            <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                <i class="fas fa-folder-open"></i> Dokumente & Zertifikate
+            </h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <h3 class="text-white font-semibold mb-3">Lebenslauf</h3>
+                    <div class="doc-upload" onclick="document.getElementById('cv-upload').click()"
+                         ondrop="dropHandler(event, this, true)" ondragover="dragOverHandler(event)" ondragleave="dragLeaveHandler(event)">
+                        <input type="file" id="cv-upload" accept=".pdf,.doc,.docx" style="display:none" onchange="handleDocUpload(this, 'cv-list')">
+                        <i class="fas fa-file-upload text-3xl text-white mb-2"></i>
+                        <p class="text-white text-sm">PDF oder Word hochladen</p>
+                    </div>
+                    <div id="cv-list" class="file-list"></div>
+                </div>
+
+                <div>
+                    <h3 class="text-white font-semibold mb-3">Zeugnisse & Zertifikate</h3>
+                    <div class="doc-upload" onclick="document.getElementById('cert-upload').click()"
+                         ondrop="dropHandler(event, this, true)" ondragover="dragOverHandler(event)" ondragleave="dragLeaveHandler(event)">
+                        <input type="file" id="cert-upload" accept=".pdf,.jpg,.png" multiple style="display:none" onchange="handleDocUpload(this, 'cert-list')">
+                        <i class="fas fa-certificate text-3xl text-white mb-2"></i>
+                        <p class="text-white text-sm">Mehrere Dateien möglich</p>
+                    </div>
+                    <div id="cert-list" class="file-list"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kontakt & Social Media -->
+        <div class="glass-card p-8">
+            <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                <i class="fas fa-address-card"></i> Kontakt
+            </h2>
+            
+            <div class="space-y-4 text-white">
+                <div class="flex items-center gap-3">
+                    <i class="fas fa-envelope w-6"></i>
+                    <p contenteditable="true">max.mustermann@email.de</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <i class="fas fa-phone w-6"></i>
+                    <p contenteditable="true">+49 123 456789</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <i class="fas fa-map-marker-alt w-6"></i>
+                    <p contenteditable="true">Berlin, Deutschland</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <i class="fab fa-linkedin w-6"></i>
+                    <p contenteditable="true">linkedin.com/in/maxmustermann</p>
+                </div>
+                <div class="flex items-center gap-3">
+                    <i class="fab fa-github w-6"></i>
+                    <p contenteditable="true">github.com/maxmustermann</p>
+                </div>
+            </div>
+
+            <div class="mt-6 pt-6 border-t border-white/20">
+                <h4 class="text-white font-semibold mb-3">Sprachen</h4>
+                <div class="space-y-2">
+                    <div class="flex justify-between text-white text-sm">
+                        <span contenteditable="true">Deutsch</span>
+                        <span contenteditable="true">Muttersprache</span>
+                    </div>
+                    <div class="w-full bg-white/20 rounded-full h-2">
+                        <div class="bg-white h-2 rounded-full" style="width: 100%"></div>
+                    </div>
+                    
+                    <div class="flex justify-between text-white text-sm mt-2">
+                        <span contenteditable="true">Englisch</span>
+                        <span contenteditable="true">Fließend</span>
+                    </div>
+                    <div class="w-full bg-white/20 rounded-full h-2">
+                        <div class="bg-white h-2 rounded-full" style="width: 90%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bewerbungsanschreiben -->
+        <div class="glass-card p-8" style="grid-column: span 2;">
+            <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                <i class="fas fa-file-alt"></i> Bewerbungsvorlage
+            </h2>
+            
+            <div class="bg-white/10 rounded-lg p-6 text-white space-y-4">
+                <p class="text-sm opacity-70">Sehr geehrte Damen und Herren,</p>
+                <p contenteditable="true" class="leading-relaxed">
+                    mit großem Interesse bewerbe ich mich auf die ausgeschriebene Position. 
+                    Durch meine langjährige Erfahrung in der Webentwicklung und meine Leidenschaft 
+                    für innovative Technologien bin ich überzeugt, ihr Team optimal ergänzen zu können...
+                </p>
+                <p contenteditable="true" class="leading-relaxed">
+                    Meine Stärken liegen in der kreativen Problemlösung und der Entwicklung 
+                    benutzerfreundlicher Interfaces. Im Anhang finden Sie meine vollständigen 
+                    Bewerbungsunterlagen...
+                </p>
+                <p class="text-sm opacity-70">Mit freundlichen Grüßen,<br>
+                <span contenteditable="true" class="text-white">Max Mustermann</span></p>
+            </div>
+            
+            <div class="mt-4 flex gap-3">
+                <button onclick="copyText()" class="neo-btn text-sm">
+                    <i class="fas fa-copy mr-2"></i>Kopieren
+                </button>
+                <button onclick="downloadText()" class="neo-btn text-sm">
+                    <i class="fas fa-download mr-2"></i>Als TXT herunterladen
+                </button>
+            </div>
+        </div>
+
+        <!-- Video Einbettung -->
+        <div class="glass-card p-8" style="grid-column: span 2;">
+            <h2 class="text-2xl font-bold text-white mb-6 flex items-center gap-3">
+                <i class="fas fa-video"></i> Vorstellungsvideo / Showreel
+            </h2>
+            
+            <div class="upload-zone h-64 relative overflow-hidden" onclick="document.getElementById('video-upload').click()"
+                 ondrop="dropHandler(event, this, true)" ondragover="dragOverHandler(event)" ondragleave="dragLeaveHandler(event)">
+                <input type="file" id="video-upload" accept="video/*" style="display:none" onchange="handleVideoUpload(this)">
+                <div id="video-placeholder" class="text-center text-white">
+                    <i class="fas fa-film text-4xl mb-2"></i>
+                    <p>Video hochladen (MP4, WebM)</p>
+                    <p class="text-sm opacity-70">Oder per Drag & Drop</p>
+                </div>
+                <video id="uploaded-video" controls class="hidden absolute inset-0 w-full h-full object-cover rounded-lg"></video>
+            </div>
+        </div>
+
+    </main>
+
+    <!-- Modal für Vollbildansicht -->
+    <div id="modal" class="modal" onclick="closeModal()">
+        <img id="modal-img" class="modal-content" src="" alt="Vollbild">
+    </div>
+
+    <script>
+        // Three.js 3D Hintergrund
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('bg-canvas'), alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(window.devicePixelRatio);
+
+        // Geometrie erstellen
+        const geometry = new THREE.IcosahedronGeometry(1, 0);
+        const material = new THREE.MeshBasicMaterial({ 
+            color: 0xffffff, 
+            wireframe: true,
+            transparent: true,
+            opacity: 0.3
+        });
+
+        const particles = [];
+        for (let i = 0; i < 50; i++) {
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.position.x = (Math.random() - 0.5) * 20;
+            mesh.position.y = (Math.random() - 0.5) * 20;
+            mesh.position.z = (Math.random() - 0.5) * 20;
+            mesh.rotation.x = Math.random() * Math.PI;
+            mesh.rotation.y = Math.random() * Math.PI;
+            mesh.scale.setScalar(Math.random() * 0.5 + 0.5);
+            scene.add(mesh);
+            particles.push({
+                mesh,
+                speedX: (Math.random() - 0.5) * 0.01,
+                speedY: (Math.random() - 0.5) * 0.01,
+                speedZ: (Math.random() - 0.5) * 0.01
+            });
+        }
+
+        camera.position.z = 5;
+
+        // Animation Loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            particles.forEach(p => {
+                p.mesh.rotation.x += p.speedX;
+                p.mesh.rotation.y += p.speedY;
+                p.mesh.rotation.z += p.speedZ;
+                p.mesh.position.y += Math.sin(Date.now() * 0.001 + p.mesh.position.x) * 0.002;
+            });
+
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Resize Handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // 3D Tilt Effekt für Karten
+        document.querySelectorAll('.tilt-card').forEach(card => {
+            card.addEventListener('mousemove', (e) => {
+                const rect = card.getBoundingClientRect();
+                const x = e.clientX - rect.left;
+                const y = e.clientY - rect.top;
+                
+                const centerX = rect.width / 2;
+                const centerY = rect.height / 2;
+                
+                const rotateX = (y - centerY) / 20;
+                const rotateY = (centerX - x) / 20;
+                
+                card.style.transform = `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale(1.02)`;
+            });
+
+            card.addEventListener('mouseleave', () => {
+                card.style.transform = 'perspective(1000px) rotateX(0) rotateY(0) scale(1)';
+            });
+        });
+
+        // Bild-Upload Handler
+        function handleImageUpload(input, zoneId) {
+            const file = input.files[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const zone = typeof zoneId === 'string' ? document.getElementById(zoneId) : zoneId;
+                    zone.innerHTML = `
+                        <img src="${e.target.result}" class="w-full h-full object-cover rounded-lg" onclick="openModal('${e.target.result}')">
+                        <button onclick="event.stopPropagation(); removeImage(this)" class="absolute top-2 right-2 bg-red-500 text-white rounded-full w-8 h-8 flex items-center justify-center hover:bg-red-600 transition">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    `;
+                    zone.style.border = 'none';
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        // Drag & Drop Handler
+        function dropHandler(ev, zone, isDoc = false) {
+            ev.preventDefault();
+            zone.classList.remove('dragover');
+            
+            if (ev.dataTransfer.items) {
+                [...ev.dataTransfer.items].forEach((item) => {
+                    if (item.kind === 'file') {
+                        const file = item.getAsFile();
+                        if (!isDoc && file.type.startsWith('image/')) {
+                            handleFile(file, zone);
+                        } else if (isDoc) {
+                            handleDocFile(file, zone);
+                        }
+                    }
+                });
+            }
+        }
+
+        function dragOverHandler(ev) {
+            ev.preventDefault();
+            ev.currentTarget.classList.add('dragover');
+        }
+
+        function dragLeaveHandler(ev) {
+            ev.currentTarget.classList.remove('dragover');
+        }
+
+        function handleFile(file, zone) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                zone.innerHTML = `
+                    <img src="${e.target.result}" class="w-full h-full object-cover rounded-lg" onclick="openModal('${e.target.result}')">
+                    <button onclick="event.stopPropagation(); removeImage(this)" class="absolute top-2 right-2 bg-red-500 text-white rounded-full w-8 h-8 flex items-center justify-center hover:bg-red-600 transition">
+                        <i class="fas fa-times"></i>
+                    </button>
+                `;
+                zone.style.border = 'none';
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // Dokument-Upload
+        function handleDocUpload(input, listId) {
+            const files = Array.from(input.files);
+            const list = document.getElementById(listId);
+            
+            files.forEach(file => {
+                const div = document.createElement('div');
+                div.className = 'file-item text-white';
+                div.innerHTML = `
+                    <div class="flex items-center gap-2">
+                        <i class="fas ${file.type.includes('pdf') ? 'fa-file-pdf text-red-400' : 'fa-file-word text-blue-400'}"></i>
+                        <span class="text-sm truncate max-w-[150px]">${file.name}</span>
+                    </div>
+                    <button onclick="this.parentElement.remove()" class="text-red-400 hover:text-red-300">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        function handleDocFile(file, zone) {
+            // Simuliere Upload-Zone als Liste
+            const listId = zone.closest('.glass-card').querySelector('.file-list').id;
+            const mockInput = { files: [file] };
+            handleDocUpload(mockInput, listId);
+        }
+
+        // Video Upload
+        function handleVideoUpload(input) {
+            const file = input.files[0];
+            if (file && file.type.startsWith('video/')) {
+                const url = URL.createObjectURL(file);
+                const video = document.getElementById('uploaded-video');
+                const placeholder = document.getElementById('video-placeholder');
+                
+                video.src = url;
+                video.classList.remove('hidden');
+                placeholder.classList.add('hidden');
+            }
+        }
+
+        // Modal Funktionen
+        function openModal(src) {
+            const modal = document.getElementById('modal');
+            const img = document.getElementById('modal-img');
+            img.src = src;
+            modal.classList.add('active');
+        }
+
+        function closeModal() {
+            document.getElementById('modal').classList.remove('active');
+        }
+
+        function removeImage(btn) {
+            const zone = btn.parentElement;
+            zone.innerHTML = `
+                <div class="text-center text-white">
+                    <i class="fas fa-camera text-4xl mb-2"></i>
+                    <p>Bild hochladen</p>
+                    <p class="text-sm opacity-70">Klicken oder hereinziehen</p>
+                </div>
+            `;
+            zone.style.border = '3px dashed rgba(255, 255, 255, 0.4)';
+            zone.onclick = () => document.querySelector('input[type="file"]').click();
+        }
+
+        // Timeline Eintrag hinzufügen
+        function addTimelineItem() {
+            const timeline = document.querySelector('.timeline');
+            const newItem = document.createElement('div');
+            newItem.className = 'timeline-item';
+            newItem.innerHTML = `
+                <div class="glass-card bg-white/10 p-4 mb-2">
+                    <div class="flex justify-between items-start mb-2">
+                        <h4 contenteditable="true" class="font-bold text-lg">Neuer Eintrag</h4>
+                        <span contenteditable="true" class="text-sm opacity-70">Jahr</span>
+                    </div>
+                    <p contenteditable="true" class="text-sm opacity-90 mb-2">Unternehmen / Institution</p>
+                    <p contenteditable="true" class="text-sm opacity-80">Beschreibung...</p>
+                    <button onclick="this.closest('.timeline-item').remove()" class="mt-2 text-red-400 text-sm hover:text-red-300">
+                        <i class="fas fa-trash mr-1"></i> Löschen
+                    </button>
+                </div>
+            `;
+            timeline.appendChild(newItem);
+        }
+
+        // Speichern (LocalStorage)
+        function saveData() {
+            const data = {
+                html: document.body.innerHTML,
+                timestamp: new Date().toISOString()
+            };
+            localStorage.setItem('pinboardData', JSON.stringify(data));
+            alert('✅ Gespeichert! Alle Änderungen wurden im Browser gespeichert.');
+        }
+
+        // Laden
+        window.onload = () => {
+            const saved = localStorage.getItem('pinboardData');
+            if (saved) {
+                const data = JSON.parse(saved);
+                // Hier könnte man den gespeicherten Zustand wiederherstellen
+                console.log('Gespeicherte Daten gefunden vom:', data.timestamp);
+            }
+        };
+
+        // Export als PDF (Simulation)
+        function exportPDF() {
+            alert('📄 PDF-Export wird vorbereitet...\n(In der vollständigen Version würde hier html2pdf.js verwendet werden)');
+        }
+
+        // Text kopieren
+        function copyText() {
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(document.querySelector('[contenteditable="true"]').parentElement);
+            selection.removeAllRanges();
+            selection.addRange(range);
+            document.execCommand('copy');
+            alert('📋 Text kopiert!');
+        }
+
+        function downloadText() {
+            const text = document.querySelector('.bg-white\\/10').innerText;
+            const blob = new Blob([text], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'bewerbung.txt';
+            a.click();
+        }
+
+        // Parallax Scroll Effekt
+        window.addEventListener('scroll', () => {
+            const scrolled = window.pageYOffset;
+            const parallax = document.querySelectorAll('.floating');
+            parallax.forEach((el, index) => {
+                const speed = 0.5 + (index * 0.1);
+                el.style.transform = `translateY(${scrolled * speed}px)`;
+            });
+        });
+
+        // Tastatur-Shortcuts
+        document.addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 's') {
+                e.preventDefault();
+                saveData();
+            }
+        });
+    </script>
+</body>
+</html>
